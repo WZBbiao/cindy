@@ -2603,6 +2603,28 @@ describe('PR follow watch', () => {
     expect(batchSpy).not.toHaveBeenCalled();
   });
 
+  it('aborts a single fetch that read credentials before an account reset', async () => {
+    const gate = Promise.withResolvers<{ ok: true; token: string; source: 'gh-cli' }>();
+    let reads = 0;
+    const fetchPr = vi.fn(async () => remote({}));
+    const svc = new PrStatusService({
+      recoverToken: async () => null,
+      readToken: async () => {
+        reads += 1;
+        return gate.promise;
+      },
+      fetchPr,
+    });
+
+    const pending = svc.getStatuses([Q]);
+    await vi.waitFor(() => expect(reads).toBe(1));
+    svc.invalidate();
+    gate.resolve({ ok: true, token: 'ghp_new_owner', source: 'gh-cli' });
+
+    expect(await pending).toEqual([expect.objectContaining({ ok: false, reason: 'no-token' })]);
+    expect(fetchPr).not.toHaveBeenCalled();
+  });
+
   it('keeps a readable repository when the other repository has no credential', async () => {
     const batchSpy = vi.fn(async (_token: string, qs: readonly typeof Q[]) =>
       qs.map((q) => ({ ok: true as const, remote: remote({ head_sha: `h-${q.prNumber}` }) })),

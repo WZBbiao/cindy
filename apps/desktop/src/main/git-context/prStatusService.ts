@@ -811,7 +811,7 @@ export class PrStatusService {
     const expectedScope = this.scope;
     const shared = new SharedRead();
     const signal = shared.signal;
-    const task = this.fetchOne(q, signal)
+    const task = this.fetchOne(q, signal, generation)
       .then(async ({ result, forbiddenBackoff }) => {
         const gitlabAuthFailure = q.provider === 'gitlab' && !result.ok && result.authExpired === true;
         if (
@@ -863,6 +863,7 @@ export class PrStatusService {
   private async fetchOne(
     q: PrStatusQuery,
     signal: AbortSignal,
+    generation: number,
   ): Promise<{ result: PrStatusResult; forbiddenBackoff?: boolean }> {
     const base = prStatusQuery(q);
     const gitlab = q.provider === 'gitlab';
@@ -877,6 +878,9 @@ export class PrStatusService {
       return { result: { ok: false, ...base, reason: 'no-token' } };
     }
     signal.throwIfAborted();
+    if (generation !== this.generation) {
+      return { result: { ok: false, ...base, reason: 'no-token' } };
+    }
     if (!read.ok) {
       if (!gitlab && (read.reason === 'gh-missing' || read.reason === 'gh-not-logged-in')) {
         this.hasGithubAuthFailure = true;
